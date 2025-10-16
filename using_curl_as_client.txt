@@ -1,0 +1,57 @@
+# env
+export MCP_URL="http://localhost:8000/mcp"
+export MCP_BEARER_TOKEN="super-secret"
+
+# 1) initialize — capture headers (the body is SSE; we discard it here)
+INIT_HEADERS="$(curl -sS -D - -o /dev/null "$MCP_URL" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream, application/json" \
+  -H "Authorization: Bearer $MCP_BEARER_TOKEN" \
+  -d '{
+    "jsonrpc":"2.0",
+    "id":"init-1",
+    "method":"initialize",
+    "params":{
+      "protocolVersion":"2025-03-26",
+      "capabilities":{},
+      "clientInfo":{"name":"curl","version":"1.0"}
+    }
+  }')"
+
+# 2) extract the session id (header names are case-insensitive)
+SESSION_ID="$(printf '%s' "$INIT_HEADERS" \
+  | awk -F': ' 'toupper($1)=="MCP-SESSION-ID"{gsub(/\r/,"",$2); print $2}')"
+
+echo "Session: $SESSION_ID"
+
+# 3) send notifications/initialized WITH the session id
+curl -N -sS "$MCP_URL" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream, application/json" \
+  -H "Authorization: Bearer $MCP_BEARER_TOKEN" \
+  -H "Mcp-Session-Id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+
+# 4) list tools
+curl -N -sS "$MCP_URL" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream, application/json" \
+  -H "Authorization: Bearer $MCP_BEARER_TOKEN" \
+  -H "Mcp-Session-Id: $SESSION_ID" \
+  -d '{"jsonrpc":"2.0","id":"tools-1","method":"tools/list","params":{}}'
+
+# Call the disk_space tool (default path "/"; change as needed)
+curl -N -sS "$MCP_URL" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream, application/json" \
+  -H "Authorization: Bearer $MCP_BEARER_TOKEN" \
+  -H "Mcp-Session-Id: $SESSION_ID" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": "call-1",
+    "method": "tools/call",
+    "params": {
+      "name": "disk_space",
+      "arguments": { "path": "/" }
+    }
+  }'
